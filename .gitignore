@@ -1,0 +1,11 @@
+# Terraform generated files
+mock_infra/.terraform/
+mock_infra/.terraform.lock.hcl
+mock_infra/terraform.tfstate
+mock_infra/terraform.tfstate.backup
+mock_infra/tfplan
+mock_infra/managed_file.txt
+mock_infra/managed_file2.txt
+
+# Go binary
+*.exe
