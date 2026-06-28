@@ -1,0 +1,22 @@
+global:
+  cache_dir: "~/.driftsense/cache"
+  output_formats: 
+    - console
+    # - markdown
+    - json
+  report_dir: "./reports"
+
+targets:
+  - name: "core-infra"
+    directory: "./mock_infra"
+  - name: "app-infra"
+    directory: "./app_infra"
+
+notifications:
+  email:
+    enabled: true
+    smtp_server: "smtp.gmail.com"
+    smtp_port: 587
+    from_address: "gautamsagar72@gmail.com"
+    to_addresses: 
+      - "gautamsagar72@gmail.com"

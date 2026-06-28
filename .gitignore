@@ -1,4 +1,14 @@
-# Terraform generated files
+# Environment variables
+.env
+
+# Go binaries
+*.exe
+driftsense
+
+# Generated reports
+reports/
+
+# Terraform generated files (mock environments)
 mock_infra/.terraform/
 mock_infra/.terraform.lock.hcl
 mock_infra/terraform.tfstate
@@ -7,5 +17,10 @@ mock_infra/tfplan
 mock_infra/managed_file.txt
 mock_infra/managed_file2.txt
 
-# Go binary
-*.exe
+app_infra/.terraform/
+app_infra/.terraform.lock.hcl
+app_infra/terraform.tfstate
+app_infra/terraform.tfstate.backup
+app_infra/tfplan
+app_infra/app_file.txt
+app_infra/managed_file2.txt

@@ -9,9 +9,10 @@ DriftSense is a zero-dependency Go CLI that automatically detects manual changes
 ## 📑 Table of Contents
 
 - [Why DriftSense?](#-why-driftsense)
-- [Architecture](#-architecture)
+- [Architecture & Enterprise Features](#-architecture--enterprise-features)
 - [Prerequisites](#-prerequisites)
 - [Project Structure](#-project-structure)
+- [Configuration](#️-configuration)
 - [Quick Start (Local Demo)](#-quick-start-local-demo)
 - [Building the Executable](#-building-the-executable)
 - [Real-World Usage with Cloud Providers](#-real-world-usage-with-cloud-providers)
@@ -85,25 +86,77 @@ DriftSense catches these by running `terraform plan` programmatically and parsin
 
 ```
 terraform-drift-detection/
-├── main.go              # Core CLI — drift detection engine
+├── main.go              # Core CLI entrypoint
+├── config.go            # YAML configuration parsing
+├── notifier.go          # SMTP Email alerting
+├── report_json.go       # Structured JSON generation
+├── driftsense.yaml      # Default Configuration File
 ├── apply_baseline.go    # Helper — applies Terraform to create initial state
 ├── go.mod               # Go module definition
 ├── go.sum               # Dependency checksums
 ├── .gitignore           # Excludes generated/temporary files
 ├── README.md            # This documentation
-└── mock_infra/          # Local test environment (no cloud required)
-    └── main.tf          # Terraform config using hashicorp/local provider
+├── mock_infra/          # Local test environment (Target 1)
+└── app_infra/           # Local test environment (Target 2)
 ```
 
 **Generated at runtime (git-ignored):**
 ```
+reports/                         # Drift report output directory
+├── drift-report_TARGET_TIMESTAMP.md     # Markdown reports
+├── drift-report_TARGET_TIMESTAMP.json   # Structured JSON reports
+
 mock_infra/
 ├── .terraform/              # Provider cache
 ├── .terraform.lock.hcl      # Dependency lock
 ├── terraform.tfstate        # State file
 ├── tfplan                   # Binary plan output
-├── managed_file.txt         # Created by Terraform (test resource 1)
-└── managed_file2.txt        # Created by Terraform (test resource 2)
+```
+
+---
+
+## ⚙️ Configuration
+
+DriftSense is configured via a `driftsense.yaml` file, which allows you to define multiple targets, specify output formats, and configure email alerts.
+
+**Example `driftsense.yaml`**:
+```yaml
+global:
+  cache_dir: "~/.driftsense/cache"
+  output_formats: 
+    - console
+    - markdown
+    - json
+  report_dir: "./reports"
+
+targets:
+  - name: "core-infra"
+    directory: "./mock_infra"
+  - name: "app-infra"
+    directory: "./app_infra"
+
+notifications:
+  email:
+    enabled: true
+    smtp_server: "smtp.example.com"
+    smtp_port: 587
+    from_address: "driftsense@example.com"
+    to_addresses: 
+      - "devops-alerts@example.com"
+```
+*(Note: When email alerts are enabled, ensure the `SMTP_PASSWORD` environment variable is set).*
+
+**CLI Overrides**:
+You can override the configuration for ad-hoc checks using CLI flags:
+```powershell
+# Specify a different config file
+driftsense --config ./custom.yaml
+
+# Run against a specific directory (ignores targets in YAML)
+driftsense --dir ./my_infra
+
+# Override output formats
+driftsense --output json,console
 ```
 
 ---
@@ -149,6 +202,7 @@ go run main.go
 
 🔍 Checking for Drift...
 🎉 No drift detected! Your infrastructure matches your code perfectly.
+📄 Report saved to: reports\drift-report_2026-06-27_20-14-29.md
 ```
 
 ### Step 4: Simulate Drift (The "Manual Change")
@@ -172,16 +226,24 @@ go run main.go
 🔍 Checking for Drift...
 ⚠️  DRIFT DETECTED! Manual changes were made outside of Terraform.
 
-📋 DRIFT REPORT:
-- Resource: local_file.test_drift
-  Action: [create]
-  Details: Resource is missing from state. It will be created to match
-           your Terraform configuration.
+📋 DRIFT SUMMARY:
+  • local_file.test_drift                    → CREATE (missing from state)
 
-💡 Remediation:
-Run 'terraform apply' to reconcile your infrastructure with the
-Terraform configuration.
+  Total drifted resources: 1
+
+💡 Quick Remediation:
+   terraform apply    — overwrite manual changes, sync infra to code
+   terraform plan     — preview what Terraform will change
+
+📄 Full drift report saved to: reports\drift-report_2026-06-27_20-13-36.md
+   Open the report file for attribute-level changes and remediation steps.
 ```
+
+The generated Markdown report contains:
+- **Summary table** — total resources scanned, count by action type
+- **Per-resource breakdown** — attribute-level before/after diffs
+- **Sensitive value redaction** — automatically hides sensitive attributes
+- **Two-way remediation** — instructions to sync infra-to-code OR code-to-infra
 
 ### Step 6: Fix the Drift
 
@@ -200,7 +262,7 @@ Compile DriftSense into a standalone binary that can be distributed without requ
 ### Windows
 
 ```powershell
-go build -o driftsense.exe main.go
+go build -o driftsense.exe
 ```
 
 ### Linux / macOS
@@ -593,11 +655,7 @@ go run main.go
 
 | Limitation | Detail | Workaround |
 |---|---|---|
-| **Hardcoded working directory** | `main.go` uses `./mock_infra` | Future: accept `--dir` flag |
-| **Downloads Terraform every run** | `hc-install` downloads to a temp dir each execution | Future: cache the binary path |
-| **No JSON/structured output** | Report is printed to stdout as plain text | Future: `--output json` flag |
-| **No webhook notifications** | Cannot post to Slack/Teams automatically | Future: `--webhook-url` flag |
-| **Single state source** | Only checks one Terraform workspace at a time | Future: multi-workspace scanning |
+| **No webhook notifications** | Cannot post to Slack/Teams automatically | Future: Add webhook integration |
 | **`local_file` ID behavior** | Content changes show as `[create]` not `[update]` | Expected — cloud providers show `[update]` correctly |
 | **No auto-remediation** | Only detects drift, does not fix it | By design — remediation should be a deliberate human action |
 
@@ -605,23 +663,13 @@ go run main.go
 
 ## 🗺 Enterprise Roadmap
 
-### Phase 2 — CLI Flags & Configuration
-- `--dir <path>` — Point to any Terraform directory
-- `--output json` — Machine-readable output for integration
+### Phase 3 — Advanced CI/CD & Filtering
 - `--severity-threshold` — Only alert on high-severity drift
-- `--var-file` — Pass Terraform variable files
-
-### Phase 3 — Notifications
+- `--var-file` — Pass Terraform variable files dynamically
 - `--webhook-url` — Post drift reports to Slack or Microsoft Teams
-- `--email` — Send drift report via email (SMTP)
-- Exit code `2` on drift for CI/CD pipeline gating
+- Exit code `2` on drift for strict CI/CD pipeline gating
 
-### Phase 4 — Multi-Workspace Scanning
-- Scan multiple Terraform roots in a single run
-- Aggregate drift report across all workspaces
-- Support Terraform Cloud / Enterprise remote state
-
-### Phase 5 — Dashboard & History
+### Phase 4 — Dashboard & History (Future)
 - SQLite/PostgreSQL storage for drift history
 - Web dashboard showing drift trends over time
 - Compliance reporting (drift-free days, SLA tracking)
